@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bramblewick Post: a hedgehog maze</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #87c5e8; font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .panel {
+    position: fixed; z-index: 5; color: #3c2a18;
+    background: linear-gradient(180deg, rgba(255,250,235,.94), rgba(255,240,205,.9));
+    border: 3px solid #8a5a2b; border-radius: 18px;
+    box-shadow: 0 8px 24px rgba(60,35,5,.35), inset 0 2px 0 #fff;
+    padding: 10px 16px;
+  }
+  #hud { top: 14px; left: 14px; min-width: 230px; }
+  #hud h1 { margin: 0; font-size: 24px; letter-spacing: .5px; color: #5d3a12; }
+  #hud .sub { font-size: 13px; color: #7a5a33; margin: 2px 0 8px; }
+  #stats { display: flex; gap: 14px; font-size: 16px; font-weight: 700; flex-wrap: wrap; }
+  #stats span b { color: #b3541e; }
+  #objective { margin-top: 7px; font-size: 14px; font-weight: 600; color: #4c6b2f; }
+  #mapwrap { top: 14px; right: 14px; text-align: center; padding: 10px; }
+  #mapwrap .cap { font-size: 12px; font-weight: 800; letter-spacing: 1.5px; color: #7a5a33; margin-bottom: 5px; }
+  #minimap { display: block; border-radius: 10px; background: #2e4a22; }
+  #controls { bottom: 14px; left: 14px; font-size: 13.5px; line-height: 1.55; font-weight: 600; }
+  #controls kbd {
+    background: #fff; border: 2px solid #c9a86a; border-bottom-width: 4px; border-radius: 7px;
+    padding: 0 7px; font-family: inherit; font-weight: 800; color: #5d3a12;
+  }
+  #toast {
+    position: fixed; z-index: 6; left: 50%; bottom: 96px; transform: translateX(-50%) translateY(16px);
+    background: rgba(60,38,12,.92); color: #fff3d6; font-size: 17px; font-weight: 700;
+    padding: 10px 22px; border-radius: 999px; opacity: 0; transition: all .3s ease; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,.35); white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(30,50,20,.18), rgba(20,35,12,.55));
+  }
+  #card {
+    max-width: 560px; width: calc(100% - 48px); text-align: center; padding: 30px 36px 26px;
+    background: linear-gradient(180deg, #fffaf0, #ffeec4); border: 4px solid #8a5a2b; border-radius: 28px;
+    box-shadow: 0 18px 50px rgba(40,20,0,.45), inset 0 3px 0 #fff; color: #3c2a18;
+  }
+  #card .badge { font-size: 44px; line-height: 1; }
+  #card h2 { margin: 6px 0 2px; font-size: 40px; color: #5d3a12; }
+  #card .tag { font-size: 16px; color: #7a5a33; font-weight: 700; margin-bottom: 14px; }
+  #card p { font-size: 16px; line-height: 1.55; margin: 8px 0; }
+  #card .how { text-align: left; display: inline-block; font-size: 15px; line-height: 1.7; font-weight: 600; }
+  #play {
+    margin-top: 16px; font: inherit; font-size: 20px; font-weight: 900; cursor: pointer;
+    color: #fff; background: linear-gradient(180deg, #7fbf3f, #4e8f24);
+    border: 3px solid #38631a; border-bottom-width: 6px; border-radius: 999px; padding: 12px 42px;
+    box-shadow: 0 8px 20px rgba(50,90,20,.4);
+  }
+  #play:hover { filter: brightness(1.08); }
+  #play:active { transform: translateY(2px); border-bottom-width: 3px; }
+  .hidden { display: none !important; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Bramblewick Post: guide a hedgehog postman through a 3D hedge maze, collect every letter, then reach the postbox gate"></canvas>
+
+<div id="hud" class="panel">
+  <h1>Bramblewick Post</h1>
+  <div class="sub" id="levelname">Level 1 · Dawn Lane</div>
+  <div id="stats">
+    <span>Time <b id="time">0:00</b></span>
+    <span>Steps <b id="steps">0</b></span>
+    <span>Letters <b id="letters">0/2</b></span>
+    <span>Keys <b id="keys">0</b></span>
+    <span>Score <b id="score">0</b></span>
+  </div>
+  <div id="objective">Collect every letter, then reach the red postbox gate.</div>
+</div>
+
+<div id="mapwrap" class="panel">
+  <div class="cap">MAP · FILLS AS YOU WALK</div>
+  <canvas id="minimap" width="190" height="190"></canvas>
+</div>
+
+<div id="controls" class="panel">
+  <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to walk &nbsp;·&nbsp;
+  drag or <kbd>Q</kbd>/<kbd>E</kbd> to orbit camera<br>
+  scroll to zoom &nbsp;·&nbsp; <kbd>M</kbd> music on/off &nbsp;·&nbsp; <kbd>R</kbd> restart level
+</div>
+
+<div id="toast"></div>
+
+<div id="overlay">
+  <div id="card">
+    <div class="badge">🦔✉️</div>
+    <h2 id="cardtitle">Bramblewick Post</h2>
+    <div class="tag" id="cardtag">the hedgehog postman and the hedge maze</div>
+    <p id="cardbody">Pip the hedgehog has a sack of letters to deliver, but the garden hedges grew into a maze overnight. Guide him through ten toy gardens: gather every letter, fetch brass keys for the garden gates, mind the puddles, thorns and patrolling beetles, and finish at the red postbox gate. Your map fills in as you walk, and every run is timed and counted.</p>
+    <div class="how">
+      🚶 WASD / arrows: walk the maze<br>
+      🖱️ Drag, Q / E, scroll: orbit and zoom the camera<br>
+      🗺️ The map only shows where you have been<br>
+      🪲 Beetles send you back to the start of the lane
+    </div>
+    <br>
+    <button id="play">Start the round</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
